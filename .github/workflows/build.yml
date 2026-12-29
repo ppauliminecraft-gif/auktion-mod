@@ -1,0 +1,25 @@
+name: build
+on: [push, workflow_dispatch]
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Dateien einsortieren
+        run: |
+          mkdir -p src/main/java/de/auktion src/main/resources/assets/auktion/lang
+          find . -maxdepth 1 -name '*.java' -exec mv {} src/main/java/de/auktion/ \;
+          find . -maxdepth 1 -name 'fabric.mod.json' -exec mv {} src/main/resources/ \;
+          find . -maxdepth 1 -name '??_??.json' -exec mv {} src/main/resources/assets/auktion/lang/ \;
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 9.2.1
+      - run: gradle build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: auktion-jar
+          path: build/libs/*.jar
