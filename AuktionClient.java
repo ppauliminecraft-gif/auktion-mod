@@ -49,9 +49,6 @@ public class AuktionClient implements ClientModInitializer {
         reset();
         item = stack.copy();
         endMillis = System.currentTimeMillis() + seconds * 1000L;
-        Minecraft mc = Minecraft.getInstance();
-        mc.player.connection.sendChat("Auktion: " + name() + " für " + seconds
-                + "s! Bieten mit /pay " + mc.player.getName().getString() + " <Betrag>");
     }
 
     public static void reset() {
@@ -71,14 +68,8 @@ public class AuktionClient implements ClientModInitializer {
         if (item.isEmpty() || ended) return;
         ended = true;
         version++;
-        Minecraft mc = Minecraft.getInstance();
         String winner = leader();
-        if (winner == null) {
-            mc.player.connection.sendChat("Auktion vorbei: keine Gebote für " + name() + ".");
-            return;
-        }
-        mc.player.connection.sendChat("Auktion vorbei! " + winner + " gewinnt " + name()
-                + " für $" + money(bids.get(winner)));
+        if (winner == null) return;
         bids.forEach((player, amount) -> {
             if (!player.equals(winner)) addRefund(player, amount);
         });
@@ -86,12 +77,7 @@ public class AuktionClient implements ClientModInitializer {
 
     private static void addRefund(String player, BigDecimal amount) {
         refunds.merge(player, amount, BigDecimal::add);
-        note("Zurückzahlen: /pay " + player + " " + money(refunds.get(player)));
         version++;
-    }
-
-    private static void note(String text) {
-        Minecraft.getInstance().player.displayClientMessage(Component.literal("[Auktion] " + text), false);
     }
 
     private static void onMessage(Component message, boolean overlay) {
