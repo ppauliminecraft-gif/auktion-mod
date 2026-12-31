@@ -14,3 +14,11 @@ tasks.withType(JavaCompile).configureEach {
     options.release = 21
     options.encoding = 'UTF-8'
 }
+
+// Glatte Schrift: DejaVu vom Build-Rechner in die Mod packen
+def ttf = file('/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf')
+processResources {
+    doFirst { if (!ttf.exists()) throw new GradleException('Schriftdatei fehlt') }
+    from('smooth.json') { into 'assets/auktion/font' }
+    from(ttf) { into 'assets/auktion/font'; rename { 'dejavu.ttf' } }
+}

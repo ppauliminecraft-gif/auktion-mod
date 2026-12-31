@@ -13,7 +13,9 @@ import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
 import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
+import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.minecraft.client.KeyMapping;
+import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemStack;
@@ -83,6 +85,26 @@ public class AuktionClient implements ClientModInitializer {
         endMillis = System.currentTimeMillis() + seconds * 1000L;
     }
 
+    public static boolean autoPay = true;
+    private static int payDelay;
+
+    // Zahlungen nur auf Articsmp erkennen und senden
+    private static boolean onServer() {
+        var server = Minecraft.getInstance().getCurrentServer();
+        return server != null && server.ip.toLowerCase().contains("articsmp");
+    }
+
+    private static void tickPay(Minecraft client) {
+        if (payDelay > 0) payDelay--;
+        if (!autoPay || payDelay > 0 || open.isEmpty() || !onServer()) return;
+        var next = open.entrySet().iterator().next();
+        String name = next.getKey();
+        String amount = next.getValue().stripTrailingZeros().toPlainString();
+        open.remove(name);
+        client.player.connection.sendCommand("pay " + name + " " + amount);
+        payDelay = 30; // 1,5 Sekunden Abstand
+    }
+
     public static void reset() {
         finish();
         item = ItemStack.EMPTY;
@@ -104,7 +126,7 @@ public class AuktionClient implements ClientModInitializer {
     }
 
     private static void onMessage(Component message, boolean overlay) {
-        if (overlay) return;
+        if (overlay || !onServer()) return;
         Matcher m = PAY.matcher(message.getString().trim());
         if (!m.matches()) return;
         BigDecimal amount = new BigDecimal(m.group(1).replace(",", ""));
@@ -147,6 +169,8 @@ public class AuktionClient implements ClientModInitializer {
         KeyMapping key = KeyBindingHelper.registerKeyBinding(new KeyMapping(
                 "key.auktion.open", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_LEFT_BRACKET, category));
 
+        HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("auktion", "coin"),
+                (graphics, delta) -> Draw.hud(graphics));
         ClientReceiveMessageEvents.GAME.register(AuktionClient::onMessage);
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> gambling = false);
 
@@ -154,6 +178,7 @@ public class AuktionClient implements ClientModInitializer {
             if (client.player == null) return;
             while (key.consumeClick()) client.setScreen(new AuktionScreen());
             tickCoin();
+            tickPay(client);
             if (item.isEmpty() || ended) return;
             if (secondsLeft() == 0) {
                 finish();
