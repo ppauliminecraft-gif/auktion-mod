@@ -4,7 +4,7 @@ import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
 import static de.auktion.Draw.*;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.input.CharacterEvent;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.gui.screens.Screen;
@@ -31,7 +31,7 @@ public class AuktionScreen extends Screen {
         page = next;
     }
 
-    private void button(GuiGraphics g, String text, int x, int y, int w, Runnable action) {
+    private void button(GuiGraphicsExtractor g, String text, int x, int y, int w, Runnable action) {
         boolean over = mx >= x && mx < x + w && my >= y && my < y + 20;
         round(g, x, y, w, 20, 7, GREEN);
         round(g, x + 1, y + 1, w - 2, 18, 6, over ? HOVER : MID);
@@ -39,11 +39,11 @@ public class AuktionScreen extends Screen {
         hits.add(new Hit(x, y, w, 20, action));
     }
 
-    private void line(GuiGraphics g, String s, int y, int color) {
+    private void line(GuiGraphicsExtractor g, String s, int y, int color) {
         center(g, s, width / 2, y, color);
     }
 
-    private void frame(GuiGraphics g, String label, String value, int y) {
+    private void frame(GuiGraphicsExtractor g, String label, String value, int y) {
         text(g, label, width / 2 - 104, y + 4, LIGHT);
         round(g, width / 2, y, 108, 16, 6, GREEN);
         round(g, width / 2 + 1, y + 1, 106, 14, 5, DARK);
@@ -51,7 +51,7 @@ public class AuktionScreen extends Screen {
     }
 
     @Override
-    public void render(GuiGraphics g, int mouseX, int mouseY, float delta) {
+    public void extractRenderState(GuiGraphicsExtractor g, int mouseX, int mouseY, float delta) {
         mx = mouseX;
         my = mouseY;
         hits.clear();
@@ -83,7 +83,7 @@ public class AuktionScreen extends Screen {
         }
     }
 
-    private void auction(GuiGraphics g, int y, int bx) {
+    private void auction(GuiGraphicsExtractor g, int y, int bx) {
         if (AuktionClient.item.isEmpty()) {
             line(g, "Wähle dein Item", y + 26, WHITE);
             var inv = minecraft.player.getInventory();
@@ -93,8 +93,8 @@ public class AuktionScreen extends Screen {
                 int sy = y + 40 + (i < 9 ? 66 : (i / 9 - 1) * 20);
                 round(g, sx + 1, sy + 1, 18, 18, 4, i == selected ? GREEN : MID);
                 ItemStack stack = inv.getItem(i);
-                g.renderItem(stack, sx + 2, sy + 2);
-                g.renderItemDecorations(font, stack, sx + 2, sy + 2);
+                g.item(stack, sx + 2, sy + 2);
+                g.itemDecorations(font, stack, sx + 2, sy + 2);
                 hits.add(new Hit(sx, sy, 20, 20, () -> selected = slot));
             }
             frame(g, "Mindestgebot", minText, y + 134);
@@ -111,7 +111,7 @@ public class AuktionScreen extends Screen {
                     });
             return;
         }
-        g.renderItem(AuktionClient.item, width / 2 - 8, y + 30);
+        g.item(AuktionClient.item, width / 2 - 8, y + 30);
         line(g, AuktionClient.item.getCount() + "x " + AuktionClient.item.getHoverName().getString(), y + 52, WHITE);
         line(g, "Mindestgebot: $" + AuktionClient.money(AuktionClient.minBid), y + 68, LIGHT);
         line(g, AuktionClient.ended ? "Auktion beendet"
@@ -123,7 +123,7 @@ public class AuktionScreen extends Screen {
         else button(g, "Jetzt beenden", bx, y + 140, 200, AuktionClient::finish);
     }
 
-    private void giveaway(GuiGraphics g, int y, int bx) {
+    private void giveaway(GuiGraphicsExtractor g, int y, int bx) {
         if (Giveaway.item.isEmpty()) {
             var inv = minecraft.player.getInventory();
             for (int i = 0; i < 36; i++) {
@@ -131,8 +131,8 @@ public class AuktionScreen extends Screen {
                 int sx = width / 2 - 90 + (i % 9) * 20;
                 int sy = y + 26 + (i < 9 ? 66 : (i / 9 - 1) * 20);
                 round(g, sx + 1, sy + 1, 18, 18, 4, i == selected ? GREEN : MID);
-                g.renderItem(inv.getItem(i), sx + 2, sy + 2);
-                g.renderItemDecorations(font, inv.getItem(i), sx + 2, sy + 2);
+                g.item(inv.getItem(i), sx + 2, sy + 2);
+                g.itemDecorations(font, inv.getItem(i), sx + 2, sy + 2);
                 hits.add(new Hit(sx, sy, 20, 20, () -> selected = slot));
             }
             frame(g, "Preis pro Spieler", priceText, y + 122);
@@ -149,7 +149,7 @@ public class AuktionScreen extends Screen {
                     });
             return;
         }
-        g.renderItem(Giveaway.item, width / 2 - 8, y + 22);
+        g.item(Giveaway.item, width / 2 - 8, y + 22);
         line(g, Giveaway.item.getCount() + "x " + Giveaway.item.getHoverName().getString(), y + 42, WHITE);
         if (Giveaway.accepting()) {
             line(g, "Teilnahme: $" + AuktionClient.money(Giveaway.price), y + 70, LIGHT);
@@ -166,7 +166,7 @@ public class AuktionScreen extends Screen {
         }
     }
 
-    private void gambling(GuiGraphics g, int y, int bx) {
+    private void gambling(GuiGraphicsExtractor g, int y, int bx) {
         coin(g, width / 2, y + 70, 36);
         line(g, "Grün: doppelt zurück   Rot: verloren", y + 116, WHITE);
         line(g, "Wartend: " + AuktionClient.queue.size(), y + 136, LIGHT);
@@ -185,7 +185,7 @@ public class AuktionScreen extends Screen {
         });
     }
 
-    private void open(GuiGraphics g, int y, int bx) {
+    private void open(GuiGraphicsExtractor g, int y, int bx) {
         if (AuktionClient.open.isEmpty()) line(g, "Nichts offen", y + 60, WHITE);
         int row = y + 26;
         for (var e : AuktionClient.open.entrySet().stream().limit(7).toList()) {

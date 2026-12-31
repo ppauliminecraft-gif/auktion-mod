@@ -7,8 +7,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.gui.components.PlayerFaceRenderer;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.components.PlayerFaceExtractor;
 import net.minecraft.world.item.ItemStack;
 import static de.auktion.Draw.*;
 
@@ -92,7 +92,7 @@ public class Giveaway {
         if (accepting() && System.currentTimeMillis() >= end) draw();
     }
 
-    public static void wheel(GuiGraphics g, int cx, int cy, int r) {
+    public static void wheel(GuiGraphicsExtractor g, int cx, int cy, int r) {
         if (players.isEmpty()) return;
         int n = players.size(), slots = 12, size = Math.max(8, r / 4);
         double t = Math.min(1, (System.currentTimeMillis() - spinStart) / (double) SPIN);
@@ -108,7 +108,7 @@ public class Giveaway {
             int y = cy - (int) Math.round(Math.cos(angle) * (r - size)) - size / 2;
             String name = players.get(Math.floorMod(j, n));
             var info = connection == null ? null : connection.getPlayerInfo(name);
-            if (info != null) PlayerFaceRenderer.draw(g, info.getSkin(), x, y, size);
+            if (info != null) PlayerFaceExtractor.extractRenderState(g, info.getSkin(), x, y, size);
             else center(g, name.substring(0, 1), x + size / 2, y, WHITE);
         }
         round(g, cx - 2, cy - r - 7, 4, 10, 2, WHITE); // Zeiger oben
@@ -116,8 +116,8 @@ public class Giveaway {
     }
 
     /** Rad oben links, wenn kein Menü offen ist */
-    public static void hud(GuiGraphics g) {
-        if (Minecraft.getInstance().screen != null || !spun()) return;
+    public static void hud(GuiGraphicsExtractor g) {
+        if (Minecraft.getInstance().gui.screen() != null || !spun()) return;
         if (System.currentTimeMillis() - spinStart < SPIN + 6000) wheel(g, 56, 62, 46);
     }
 }

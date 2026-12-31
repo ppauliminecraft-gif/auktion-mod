@@ -10,7 +10,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
-import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
+import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
 import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
@@ -173,7 +173,7 @@ public class AuktionClient implements ClientModInitializer {
     public void onInitializeClient() {
         KeyMapping.Category category =
                 KeyMapping.Category.register(Identifier.fromNamespaceAndPath("auktion", "main"));
-        KeyMapping key = KeyBindingHelper.registerKeyBinding(new KeyMapping(
+        KeyMapping key = KeyMappingHelper.registerKeyMapping(new KeyMapping(
                 "key.auktion.open", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_LEFT_BRACKET, category));
 
         HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("auktion", "coin"),
@@ -186,7 +186,7 @@ public class AuktionClient implements ClientModInitializer {
 
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             if (client.player == null) return;
-            while (key.consumeClick()) client.setScreen(new AuktionScreen());
+            while (key.consumeClick()) client.gui.setScreen(new AuktionScreen());
             tickCoin();
             tickPay(client);
             Giveaway.tick();
@@ -196,8 +196,8 @@ public class AuktionClient implements ClientModInitializer {
                 return;
             }
             String top = leader();
-            client.player.displayClientMessage(Component.literal("Auktion: " + secondsLeft() + "s | "
-                    + (top == null ? "noch kein Gebot" : top + " $" + money(bids.get(top)))), true);
+            client.player.sendOverlayMessage(Component.literal("Auktion: " + secondsLeft() + "s | "
+                    + (top == null ? "noch kein Gebot" : top + " $" + money(bids.get(top)))));
         });
     }
 }

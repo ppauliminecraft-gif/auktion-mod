@@ -1,7 +1,7 @@
 package de.auktion;
 
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.FontDescription;
 import net.minecraft.network.chat.Style;
@@ -13,18 +13,18 @@ public class Draw {
     private static final Style SMOOTH = Style.EMPTY.withFont(
             new FontDescription.Resource(Identifier.fromNamespaceAndPath("auktion", "smooth")));
 
-    public static void text(GuiGraphics g, String s, int x, int y, int color) {
-        g.drawString(Minecraft.getInstance().font, Component.literal(s).withStyle(SMOOTH), x, y, color, false);
+    public static void text(GuiGraphicsExtractor g, String s, int x, int y, int color) {
+        g.text(Minecraft.getInstance().font, Component.literal(s).withStyle(SMOOTH), x, y, color, false);
     }
 
-    public static void center(GuiGraphics g, String s, int cx, int y, int color) {
+    public static void center(GuiGraphicsExtractor g, String s, int cx, int y, int color) {
         var font = Minecraft.getInstance().font;
         Component c = Component.literal(s).withStyle(SMOOTH);
-        g.drawString(font, c, cx - font.width(c) / 2, y, color, false);
+        g.text(font, c, cx - font.width(c) / 2, y, color, false);
     }
 
     /** Abgerundetes Rechteck in echten Bildschirmpixeln, mit weichen Kanten */
-    public static void round(GuiGraphics g, float x, float y, float w, float h, float radius, int color) {
+    public static void round(GuiGraphicsExtractor g, float x, float y, float w, float h, float radius, int color) {
         float s = (float) Minecraft.getInstance().getWindow().getGuiScale();
         int px = Math.round(x * s), py = Math.round(y * s), pw = Math.round(w * s), ph = Math.round(h * s);
         float rx = Math.min(radius * s, pw / 2f), ry = Math.min(radius * s, ph / 2f);
@@ -45,7 +45,7 @@ public class Draw {
         g.pose().popMatrix();
     }
 
-    public static void coin(GuiGraphics g, float cx, float cy, float r) {
+    public static void coin(GuiGraphicsExtractor g, float cx, float cy, float r) {
         var bet = AuktionClient.current;
         long age = System.currentTimeMillis() - AuktionClient.spinStart;
         boolean spinning = bet != null && age < AuktionClient.SPIN;
@@ -58,7 +58,7 @@ public class Draw {
     }
 
     /** Anzeige oben links, während man herumläuft */
-    public static void hud(GuiGraphics g) {
+    public static void hud(GuiGraphicsExtractor g) {
         var bet = AuktionClient.current;
         long age = System.currentTimeMillis() - AuktionClient.spinStart;
         if (!AuktionClient.gambling && (bet == null || age > AuktionClient.SPIN + AuktionClient.PAUSE)) return;
