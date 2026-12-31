@@ -121,7 +121,7 @@ public class AuktionClient implements ClientModInitializer {
         });
     }
 
-    private static void owe(String player, BigDecimal amount) {
+    static void owe(String player, BigDecimal amount) {
         open.merge(player, amount, BigDecimal::add);
     }
 
@@ -134,12 +134,19 @@ public class AuktionClient implements ClientModInitializer {
             amount = amount.movePointRight(3 * ("KMBT".indexOf(m.group(2).toUpperCase()) + 1));
         String player = m.group(3);
 
+        if (Giveaway.accepting()) {
+            Giveaway.pay(player, amount);
+            return;
+        }
         if (gambling) {
             if (maxBet.signum() > 0 && amount.compareTo(maxBet) > 0) owe(player, amount); // zu hoch: zurück
             else queue.add(new Bet(player, amount, RANDOM.nextBoolean()));
             return;
         }
-        if (item.isEmpty()) return;
+        if (item.isEmpty()) {
+            if (Giveaway.spun()) owe(player, amount); // zu spät fürs Giveaway: zurück
+            return;
+        }
         if (ended || secondsLeft() == 0) {
             finish();
             owe(player, amount);
@@ -170,7 +177,10 @@ public class AuktionClient implements ClientModInitializer {
                 "key.auktion.open", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_LEFT_BRACKET, category));
 
         HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("auktion", "coin"),
-                (graphics, delta) -> Draw.hud(graphics));
+                (graphics, delta) -> {
+                    Draw.hud(graphics);
+                    Giveaway.hud(graphics);
+                });
         ClientReceiveMessageEvents.GAME.register(AuktionClient::onMessage);
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> gambling = false);
 
@@ -179,6 +189,7 @@ public class AuktionClient implements ClientModInitializer {
             while (key.consumeClick()) client.setScreen(new AuktionScreen());
             tickCoin();
             tickPay(client);
+            Giveaway.tick();
             if (item.isEmpty() || ended) return;
             if (secondsLeft() == 0) {
                 finish();
