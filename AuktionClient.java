@@ -2,6 +2,8 @@ package de.auktion;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import java.math.BigDecimal;
+import java.security.SecureRandom;
+import java.util.ArrayDeque;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.regex.Matcher;
@@ -10,25 +12,56 @@ import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
 import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.minecraft.client.KeyMapping;
-import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemStack;
 import org.lwjgl.glfw.GLFW;
 
 public class AuktionClient implements ClientModInitializer {
-    // Nur Meldungen, die GENAU so beginnen und enden: Chat und /msg haben etwas davor
     private static final Pattern PAY = Pattern.compile(
             "^You received \\$([0-9][0-9,]*(?:\\.[0-9]+)?)([KMBTkmbt]?) from (?:.*[^A-Za-z0-9_.*])?([.*]?[A-Za-z0-9_]{1,16})\\.$");
+    public static final long SPIN = 2500, PAUSE = 2000;
 
-    public static ItemStack item = ItemStack.EMPTY; // leer = keine Auktion
+    public record Bet(String player, BigDecimal amount, boolean win) {}
+
+    // Auktion
+    public static ItemStack item = ItemStack.EMPTY;
     public static boolean ended;
-    public static int version;
+    public static BigDecimal minBid = BigDecimal.ZERO;
     public static final Map<String, BigDecimal> bids = new LinkedHashMap<>();
-    public static final Map<String, BigDecimal> late = new LinkedHashMap<>();
-    public static final Map<String, BigDecimal> refunds = new LinkedHashMap<>();
     private static long endMillis;
+    // Gambling
+    public static boolean gambling;
+    public static BigDecimal maxBet = BigDecimal.ZERO;
+    public static final ArrayDeque<Bet> queue = new ArrayDeque<>();
+    public static Bet current;
+    public static long spinStart;
+    private static boolean settled;
+    private static final SecureRandom RANDOM = new SecureRandom();
+    // Alles, was noch bezahlt werden muss
+    public static final Map<String, BigDecimal> open = new LinkedHashMap<>();
+
+    /** "500", "10k", "1,5M", "2B" -> Zahl; leer = 0; ungültig = null */
+    public static BigDecimal parse(String text) {
+        String t = text.trim().replace(',', '.').toUpperCase();
+        if (t.isEmpty()) return BigDecimal.ZERO;
+        if (!t.matches("[0-9]{1,15}(\\.[0-9]{1,3})?[KMBT]?")) return null;
+        int power = "KMBT".indexOf(t.charAt(t.length() - 1)) + 1;
+        if (power > 0) t = t.substring(0, t.length() - 1);
+        return new BigDecimal(t).movePointRight(3 * power);
+    }
+
+    public static String money(BigDecimal value) {
+        String[] units = {"", "K", "M", "B", "T"};
+        int i = 0;
+        while (i < 4 && value.compareTo(BigDecimal.valueOf(1000)) >= 0) {
+            value = value.movePointLeft(3);
+            i++;
+        }
+        return value.stripTrailingZeros().toPlainString() + units[i];
+    }
 
     public static int secondsLeft() {
         return (int) Math.max(0, (endMillis - System.currentTimeMillis() + 999) / 1000);
@@ -36,69 +69,75 @@ public class AuktionClient implements ClientModInitializer {
 
     public static String leader() {
         String best = null;
-        for (Map.Entry<String, BigDecimal> e : bids.entrySet())
+        for (var e : bids.entrySet()) {
+            if (e.getValue().compareTo(minBid) < 0) continue;
             if (best == null || e.getValue().compareTo(bids.get(best)) > 0) best = e.getKey();
+        }
         return best;
-    }
-
-    public static String money(BigDecimal value) {
-        return value.stripTrailingZeros().toPlainString();
     }
 
     public static void start(ItemStack stack, int seconds) {
         reset();
+        gambling = false;
         item = stack.copy();
         endMillis = System.currentTimeMillis() + seconds * 1000L;
     }
 
     public static void reset() {
+        finish();
         item = ItemStack.EMPTY;
         ended = false;
         bids.clear();
-        late.clear();
-        refunds.clear();
-        version++;
-    }
-
-    private static String name() {
-        return item.getCount() + "x " + item.getHoverName().getString();
     }
 
     public static void finish() {
         if (item.isEmpty() || ended) return;
         ended = true;
-        version++;
         String winner = leader();
-        if (winner == null) return;
         bids.forEach((player, amount) -> {
-            if (!player.equals(winner)) addRefund(player, amount);
+            if (!player.equals(winner)) owe(player, amount);
         });
     }
 
-    private static void addRefund(String player, BigDecimal amount) {
-        refunds.merge(player, amount, BigDecimal::add);
-        version++;
+    private static void owe(String player, BigDecimal amount) {
+        open.merge(player, amount, BigDecimal::add);
     }
 
     private static void onMessage(Component message, boolean overlay) {
-        if (overlay || item.isEmpty()) return;
+        if (overlay) return;
         Matcher m = PAY.matcher(message.getString().trim());
         if (!m.matches()) return;
-
         BigDecimal amount = new BigDecimal(m.group(1).replace(",", ""));
-        int power = "KMBT".indexOf(m.group(2).toUpperCase()) + 1;
-        if (!m.group(2).isEmpty()) amount = amount.movePointRight(3 * power);
+        if (!m.group(2).isEmpty())
+            amount = amount.movePointRight(3 * ("KMBT".indexOf(m.group(2).toUpperCase()) + 1));
         String player = m.group(3);
 
-        if (ended || secondsLeft() == 0) {
-            finish();
-            late.merge(player, amount, BigDecimal::add);
-            addRefund(player, amount);
+        if (gambling) {
+            if (maxBet.signum() > 0 && amount.compareTo(maxBet) > 0) owe(player, amount); // zu hoch: zurück
+            else queue.add(new Bet(player, amount, RANDOM.nextBoolean()));
             return;
         }
-        BigDecimal old = bids.remove(player); // neu einsortieren: bei Gleichstand gewinnt der Frühere
+        if (item.isEmpty()) return;
+        if (ended || secondsLeft() == 0) {
+            finish();
+            owe(player, amount);
+            return;
+        }
+        BigDecimal old = bids.remove(player);
         bids.put(player, old == null ? amount : old.add(amount));
-        version++;
+    }
+
+    private static void tickCoin() {
+        long age = System.currentTimeMillis() - spinStart;
+        if (current != null && !settled && age >= SPIN) {
+            if (current.win()) owe(current.player(), current.amount().multiply(BigDecimal.valueOf(2)));
+            settled = true;
+        }
+        if ((current == null || age >= SPIN + PAUSE) && !queue.isEmpty()) {
+            current = queue.poll();
+            spinStart = System.currentTimeMillis();
+            settled = false;
+        }
     }
 
     @Override
@@ -109,10 +148,12 @@ public class AuktionClient implements ClientModInitializer {
                 "key.auktion.open", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_LEFT_BRACKET, category));
 
         ClientReceiveMessageEvents.GAME.register(AuktionClient::onMessage);
+        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> gambling = false);
 
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             if (client.player == null) return;
             while (key.consumeClick()) client.setScreen(new AuktionScreen());
+            tickCoin();
             if (item.isEmpty() || ended) return;
             if (secondsLeft() == 0) {
                 finish();
